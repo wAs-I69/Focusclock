@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body,html{width:100%;height:100%;overflow:hidden;font-family:'Bebas Neue',sans-serif;color:#fff}
+
+.bg{
+ position:fixed;top:0;left:0;width:100%;height:100%;
+ background-size:cover;background-position:center;
+ transition:0.5s;
+}
+.overlay{
+ position:fixed;top:0;left:0;width:100%;height:100%;
+ background:rgba(0,0,0,0.45);
+}
+
+.container{
+ position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+ text-align:center;width:100%;
+}
+
+.timer{
+ font-size:clamp(18vw,25vw,30vw);
+ line-height:1;
+ text-shadow:0 10px 40px rgba(0,0,0,0.8);
+}
+
+.tabs{
+ position:fixed;top:20px;width:100%;display:flex;justify-content:center;gap:10px;
+}
+.tab{
+ padding:6px 14px;border-radius:20px;background:rgba(255,255,255,0.1);cursor:pointer;
+}
+.tab.active{background:#F5A623}
+
+.controls{
+ position:fixed;bottom:30px;width:100%;display:flex;justify-content:center;gap:15px;
+}
+button{
+ background:rgba(255,255,255,0.12);border:none;color:#fff;padding:10px 18px;border-radius:25px;backdrop-filter:blur(10px);cursor:pointer;
+}
+
+.icons{
+ position:fixed;top:20px;right:20px;display:flex;gap:10px;
+}
+.icon{cursor:pointer;font-size:18px;opacity:0.7}
+
+.modal{
+ position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+ background:rgba(255,255,255,0.1);backdrop-filter:blur(15px);
+ padding:20px;border-radius:12px;display:none;
+}
+.modal input{width:60px;margin:5px}
+</style>
+</head>
+<body>
+<div class="bg" id="bg"></div>
+<div class="overlay"></div>
+
+<div class="container">
+ <div class="timer" id="timer">25:00</div>
+</div>
+
+<div class="tabs">
+ <div class="tab active" data-mode="pomodoro">Pomodoro</div>
+ <div class="tab" data-mode="short">Short</div>
+ <div class="tab" data-mode="long">Long</div>
+</div>
+
+<div class="controls">
+ <button id="start">Start</button>
+ <button id="reset">Reset</button>
+</div>
+
+<div class="icons">
+ <div class="icon" id="settings">⚙️</div>
+ <div class="icon" id="musicBtn">🎵</div>
+</div>
+
+<div class="modal" id="settingsModal">
+ <h3>Settings</h3>
+ <div>Pomodoro <input id="pomodoroInput" type="number" value="25"></div>
+ <div>Short <input id="shortInput" type="number" value="5"></div>
+ <div>Long <input id="longInput" type="number" value="15"></div>
+ <button id="apply">Apply</button>
+</div>
+
+<script>
+let modes={pomodoro:25,short:5,long:15};
+let currentMode='pomodoro';
+let duration=1500;
+let remaining=1500;
+let interval=null;
+let startTime;
+
+const timerEl=document.getElementById('timer');
+const bg=document.getElementById('bg');
+
+function updateDisplay(){
+ let m=Math.floor(remaining/60);
+ let s=remaining%60;
+ timerEl.textContent=`${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+ document.title=timerEl.textContent;
+}
+
+function tick(){
+ let diff=Math.floor((Date.now()-startTime)/1000);
+ remaining=duration-diff;
+ if(remaining<=0){
+  clearInterval(interval);
+  interval=null;
+  remaining=0;
+  beep();
+ }
+ updateDisplay();
+}
+
+function startTimer(){
+ if(interval){clearInterval(interval);interval=null;audio.pause();return}
+ startTime=Date.now()-(duration-remaining)*1000;
+ interval=setInterval(tick,1000);
+ audio.play().catch(()=>{});
+}
+
+function resetTimer(){
+ clearInterval(interval);
+ interval=null;
+ remaining=duration;
+ updateDisplay();
+}
+
+function beep(){
+ let ctx=new (window.AudioContext||window.webkitAudioContext)();
+ let osc=ctx.createOscillator();
+ osc.connect(ctx.destination);
+ osc.start();
+ osc.stop(ctx.currentTime+0.2);
+}
+
+start.onclick=startTimer;
+reset.onclick=resetTimer;
+
+Array.from(document.querySelectorAll('.tab')).forEach(t=>{
+ t.onclick=()=>{
+  document.querySelector('.active').classList.remove('active');
+  t.classList.add('active');
+  currentMode=t.dataset.mode;
+  duration=modes[currentMode]*60;
+  remaining=duration;
+  resetTimer();
+ }
+});
+
+settings.onclick=()=>settingsModal.style.display='block';
+apply.onclick=()=>{
+ modes.pomodoro=+pomodoroInput.value;
+ modes.short=+shortInput.value;
+ modes.long=+longInput.value;
+ duration=modes[currentMode]*60;
+ remaining=duration;
+ settingsModal.style.display='none';
+ saveLocal();
+ updateDisplay();
+};
+
+// background
+const presets=[
+ 'https://source.unsplash.com/1600x900?nature,night',
+ 'https://source.unsplash.com/1600x900?forest,dark',
+ 'https://source.unsplash.com/1600x900?space'
+];
+bg.style.backgroundImage=`url(${presets[0]})`;
+
+// music
+const audio=new Audio();
+audio.loop=true;
+const input=document.createElement('input');
+input.type='file';
+input.accept='audio/*';
+input.style.display='none';
+document.body.appendChild(input);
+
+musicBtn.onclick=()=>input.click();
+input.onchange=e=>{
+ const file=e.target.files[0];
+ if(file){
+  audio.src=URL.createObjectURL(file);
+  audio.play();
+ }
+};
+
+// local storage
+function saveLocal(){
+ localStorage.setItem('data',JSON.stringify({modes,currentMode,remaining,bg:bg.style.backgroundImage}));
+}
+
+function loadLocal(){
+ let d=localStorage.getItem('data');
+ if(!d) return;
+ d=JSON.parse(d);
+ modes=d.modes||modes;
+ currentMode=d.currentMode||currentMode;
+ duration=modes[currentMode]*60;
+ remaining=d.remaining||duration;
+ if(d.bg) bg.style.backgroundImage=d.bg;
+}
+
+setInterval(saveLocal,3000);
+loadLocal();
+updateDisplay();
+</script>
+</body>
+</html>
